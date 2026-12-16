@@ -1,0 +1,242 @@
+local Players          = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui   = LocalPlayer:WaitForChild("PlayerGui")
+
+--================= ScreenGui =================
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name           = "darron.teleport"
+screenGui.ResetOnSpawn   = false
+screenGui.IgnoreGuiInset = true
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+screenGui.Parent         = PlayerGui
+
+--================= 面板 =================
+local panel = Instance.new("Frame")
+panel.Size             = UDim2.new(0, 220, 0, 320)
+panel.Position         = UDim2.new(0, 20, 0, 60)
+panel.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
+panel.BorderSizePixel  = 0
+panel.ZIndex           = 4
+panel.Parent           = screenGui
+
+local panelCorner = Instance.new("UICorner")
+panelCorner.CornerRadius = UDim.new(0, 8)
+panelCorner.Parent = panel
+
+-- 标题栏（可拖动）
+local titleBar = Instance.new("Frame")
+titleBar.Size                   = UDim2.new(1, 0, 0, 32)
+titleBar.Position               = UDim2.new(0, 0, 0, 0)
+titleBar.BackgroundColor3       = Color3.fromRGB(36, 36, 46)
+titleBar.BorderSizePixel        = 0
+titleBar.ZIndex                 = 5
+titleBar.Parent                 = panel
+
+local tbCorner = Instance.new("UICorner")
+tbCorner.CornerRadius = UDim.new(0, 8)
+tbCorner.Parent = titleBar
+
+local title = Instance.new("TextLabel")
+title.Size                   = UDim2.new(1, -70, 1, 0)
+title.Position               = UDim2.new(0, 12, 0, 0)
+title.BackgroundTransparency = 1
+title.Text                   = "Teleport To"
+title.TextColor3             = Color3.fromRGB(235, 235, 245)
+title.Font                   = Enum.Font.GothamBold
+title.TextSize               = 14
+title.TextXAlignment         = Enum.TextXAlignment.Left
+title.ZIndex                 = 6
+title.Parent                 = titleBar
+
+-- 最小化按钮（`-`）
+local minimizeBtn = Instance.new("TextButton")
+minimizeBtn.Size             = UDim2.new(0, 24, 0, 24)
+minimizeBtn.Position         = UDim2.new(1, -58, 0.5, -12)
+minimizeBtn.BackgroundColor3 = Color3.fromRGB(58, 58, 72)
+minimizeBtn.BorderSizePixel  = 0
+minimizeBtn.Text             = "-"
+minimizeBtn.TextColor3       = Color3.fromRGB(235, 235, 245)
+minimizeBtn.Font             = Enum.Font.GothamBold
+minimizeBtn.TextSize         = 18
+minimizeBtn.AutoButtonColor  = false
+minimizeBtn.ZIndex           = 6
+minimizeBtn.Parent           = titleBar
+
+local minCorner = Instance.new("UICorner")
+minCorner.CornerRadius = UDim.new(0, 5)
+minCorner.Parent = minimizeBtn
+
+-- 关闭按钮（`X`）—— 隐藏整个 UI
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size             = UDim2.new(0, 24, 0, 24)
+closeBtn.Position         = UDim2.new(1, -28, 0.5, -12)
+closeBtn.BackgroundColor3 = Color3.fromRGB(180, 60, 60)
+closeBtn.BorderSizePixel  = 0
+closeBtn.Text             = "X"
+closeBtn.TextColor3       = Color3.fromRGB(255, 255, 255)
+closeBtn.Font             = Enum.Font.GothamBold
+closeBtn.TextSize         = 13
+closeBtn.AutoButtonColor  = false
+closeBtn.ZIndex           = 6
+closeBtn.Parent           = titleBar
+
+local closeCorner = Instance.new("UICorner")
+closeCorner.CornerRadius = UDim.new(0, 5)
+closeCorner.Parent = closeBtn
+
+-- 玩家列表
+local scroll = Instance.new("ScrollingFrame")
+scroll.Size                   = UDim2.new(1, -12, 1, -40)
+scroll.Position               = UDim2.new(0, 6, 0, 36)
+scroll.BackgroundTransparency = 1
+scroll.BorderSizePixel        = 0
+scroll.ScrollBarThickness     = 4
+scroll.CanvasSize             = UDim2.new(0, 0, 0, 0)
+scroll.AutomaticCanvasSize    = Enum.AutomaticSize.Y
+scroll.ZIndex                 = 5
+scroll.Parent                 = panel
+
+local listLayout = Instance.new("UIListLayout")
+listLayout.Padding   = UDim.new(0, 4)
+listLayout.SortOrder = Enum.SortOrder.Name
+listLayout.Parent    = scroll
+
+--================= 恢复按钮（最小化/关闭后显示） =================
+local restoreBtn = Instance.new("TextButton")
+restoreBtn.Size             = UDim2.new(0, 50, 0, 50)
+restoreBtn.Position         = UDim2.new(0, 20, 0, 60)
+restoreBtn.BackgroundColor3 = Color3.fromRGB(36, 36, 46)
+restoreBtn.BorderSizePixel  = 0
+restoreBtn.Text             = "TP"
+restoreBtn.TextColor3       = Color3.fromRGB(235, 235, 245)
+restoreBtn.Font             = Enum.Font.GothamBold
+restoreBtn.TextSize         = 14
+restoreBtn.AutoButtonColor  = false
+restoreBtn.ZIndex           = 10
+restoreBtn.Visible          = false
+restoreBtn.Parent           = screenGui
+
+local restoreCorner = Instance.new("UICorner")
+restoreCorner.CornerRadius = UDim.new(1, 0)
+restoreCorner.Parent = restoreBtn
+
+local restoreStroke = Instance.new("UIStroke")
+restoreStroke.Color        = Color3.fromRGB(80, 80, 100)
+restoreStroke.Thickness    = 2
+restoreStroke.Transparency = 0.2
+restoreStroke.Parent       = restoreBtn
+
+--================= 拖动（多点触控安全） =================
+local function makeDraggable(frame, handle)
+    local activeDrag = nil
+    local dragStart, startPos
+    handle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            if activeDrag then return end
+            activeDrag = input
+            dragStart  = input.Position
+            startPos   = frame.Position
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if input == activeDrag then
+            local delta = input.Position - dragStart
+            frame.Position = UDim2.new(
+                startPos.X.Scale, startPos.X.Offset + delta.X,
+                startPos.Y.Scale, startPos.Y.Offset + delta.Y
+            )
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(input)
+        if input == activeDrag then activeDrag = nil end
+    end)
+end
+
+makeDraggable(panel, titleBar)
+makeDraggable(restoreBtn, restoreBtn)
+
+--================= Teleport 核心 =================
+local function teleportTo(player)
+    local char = LocalPlayer.Character
+    if not char then return end
+    local root = char:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+
+    local targetChar = player.Character
+    if not targetChar then return end
+    local targetRoot = targetChar:FindFirstChild("HumanoidRootPart")
+    if not targetRoot then return end
+
+    root.CFrame = targetRoot.CFrame * CFrame.new(0, 0, 3)
+    root.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+end
+
+--================= 刷新玩家列表 =================
+local function refreshList()
+    for _, child in ipairs(scroll:GetChildren()) do
+        if child:IsA("TextButton") then
+            child:Destroy()
+        end
+    end
+
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer then
+            local btn = Instance.new("TextButton")
+            btn.Size             = UDim2.new(1, 0, 0, 32)
+            btn.BackgroundColor3 = Color3.fromRGB(32, 32, 42)
+            btn.BorderSizePixel  = 0
+            btn.Text             = player.Name
+            btn.TextColor3       = Color3.fromRGB(225, 225, 235)
+            btn.Font             = Enum.Font.Gotham
+            btn.TextSize         = 13
+            btn.AutoButtonColor  = false
+            btn.ZIndex           = 6
+            btn.Parent           = scroll
+
+            local c = Instance.new("UICorner")
+            c.CornerRadius = UDim.new(0, 5)
+            c.Parent = btn
+
+            btn.MouseButton1Click:Connect(function()
+                teleportTo(player)
+            end)
+        end
+    end
+end
+
+--================= 最小化（`-`）→ 显示 TP 圆点 =================
+minimizeBtn.MouseButton1Click:Connect(function()
+    panel.Visible     = false
+    restoreBtn.Visible = true
+end)
+
+--================= 关闭（`X`）→ 彻底隐藏所有 =================
+closeBtn.MouseButton1Click:Connect(function()
+    panel.Visible     = false
+    restoreBtn.Visible = true
+end)
+
+--================= 恢复面板 =================
+restoreBtn.MouseButton1Click:Connect(function()
+    panel.Visible     = true
+    restoreBtn.Visible = false
+    refreshList()
+end)
+
+--================= 玩家变化自动刷新 =================
+Players.PlayerAdded:Connect(function() refreshList() end)
+Players.PlayerRemoving:Connect(function() refreshList() end)
+
+-- 首次刷新 + 每 2 秒刷新
+refreshList()
+task.spawn(function()
+    while true do
+        task.wait(2)
+        if panel.Visible then
+            refreshList()
+        end
+    end
+end)
